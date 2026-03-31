@@ -1,0 +1,98 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>G-code Viewer</title>
+    <link rel="stylesheet" href="./styles.css" />
+    <script type="importmap">
+      {
+        "imports": {
+          "three": "https://unpkg.com/three@0.160.0/build/three.module.js",
+          "three/addons/": "https://unpkg.com/three@0.160.0/examples/jsm/"
+        }
+      }
+    </script>
+  </head>
+  <body>
+    <div class="app-shell">
+      <aside class="sidebar">
+        <div class="brand">
+          <div class="brand-mark">G</div>
+          <div>
+            <h1>G-code Viewer</h1>
+            <p>Inspect toolpaths in 3D, layer by layer and line by line.</p>
+          </div>
+        </div>
+
+        <section class="panel">
+          <label class="file-drop" for="fileInput">
+            <input id="fileInput" type="file" accept=".gcode,.nc,.tap,.txt" />
+            <span class="drop-title">Open G-code</span>
+            <span class="drop-subtitle">Drop a file here or click to browse</span>
+          </label>
+          <div id="fileMeta" class="meta empty">No file loaded</div>
+        </section>
+
+        <section class="panel controls">
+          <div class="panel-title-row">
+            <h2>Playback</h2>
+            <button id="fitBtn" class="ghost">Fit View</button>
+          </div>
+
+          <div class="control-row stack">
+            <label for="layerSlider">Layer</label>
+            <input id="layerSlider" type="range" min="0" max="0" value="0" disabled />
+            <div class="readout"><span id="layerValue">0 / 0</span></div>
+          </div>
+
+          <div class="control-row stack">
+            <label for="segmentSlider">Line progress in current layer</label>
+            <input id="segmentSlider" type="range" min="0" max="0" value="0" disabled />
+            <div class="readout"><span id="segmentValue">0 / 0</span></div>
+          </div>
+
+          <div class="button-row">
+            <button id="prevLayerBtn">Prev Layer</button>
+            <button id="nextLayerBtn">Next Layer</button>
+          </div>
+
+          <div class="button-row">
+            <button id="prevSegBtn">Prev Line</button>
+            <button id="nextSegBtn">Next Line</button>
+          </div>
+        </section>
+
+        <section class="panel toggles">
+          <h2>Display</h2>
+          <label><input type="checkbox" id="showTravel" checked /> Show travel moves</label>
+          <label><input type="checkbox" id="showGrid" checked /> Show grid</label>
+          <label><input type="checkbox" id="showAxes" checked /> Show axes</label>
+          <label><input type="checkbox" id="ghostFuture" checked /> Ghost future toolpath</label>
+        </section>
+
+        <section class="panel stats">
+          <h2>Model info</h2>
+          <dl>
+            <div><dt>Layers</dt><dd id="statLayers">—</dd></div>
+            <div><dt>Cut moves</dt><dd id="statCutMoves">—</dd></div>
+            <div><dt>Travel moves</dt><dd id="statTravelMoves">—</dd></div>
+            <div><dt>Bounds</dt><dd id="statBounds">—</dd></div>
+          </dl>
+        </section>
+      </aside>
+
+      <main class="viewer-wrap">
+        <div class="viewer-toolbar">
+          <div class="pill">Orbit: drag</div>
+          <div class="pill">Pan: right drag</div>
+          <div class="pill">Zoom: wheel</div>
+          <div id="statusPill" class="pill accent">Ready</div>
+        </div>
+        <div id="viewer"></div>
+      </main>
+    </div>
+
+    <script type="module" src="./app.js"></script>
+  </body>
+</html>
