@@ -95,6 +95,7 @@ function parseGcode(text) {
   let x = 0, y = 0, z = 0;
   let absolute = true;
   let feed = null;
+  let motionMode = null;
   const motions = [];
   const layers = [];
   let currentLayerZ = null;
@@ -109,31 +110,34 @@ function parseGcode(text) {
   };
 
   const lines = text.split(/\r?\n/);
-  for (let raw of lines) {
+  for (const raw of lines) {
     const stripped = raw.replace(/\([^)]*\)/g, '').replace(/;.*$/g, '').trim().toUpperCase();
     if (!stripped) continue;
 
     if (stripped.includes('G90')) absolute = true;
     if (stripped.includes('G91')) absolute = false;
 
-    const gMatch = stripped.match(/G(\d+(?:\.\d+)?)/);
-    const code = gMatch ? Number(gMatch[1]) : null;
-    if (![0, 1].includes(code)) continue;
+    const gMatches = [...stripped.matchAll(/G(\d+(?:\.\d+)?)/g)].map((m) => Number(m[1]));
+    const explicitMotion = gMatches.find((code) => code === 0 || code === 1);
+    if (explicitMotion !== undefined) motionMode = explicitMotion;
+
+    const hasAxisWord = /[XYZ]/.test(stripped);
+    const code = explicitMotion ?? motionMode;
+
+    if (![0, 1].includes(code) || !hasAxisWord) {
+      feed = feedValue(stripped, feed);
+      continue;
+    }
 
     const prev = { x, y, z };
-    const nx = axisValue(stripped, 'X', x, absolute);
-    const ny = axisValue(stripped, 'Y', y, absolute);
-    const nz = axisValue(stripped, 'Z', z, absolute);
-    const nf = feedValue(stripped, feed);
-    feed = nf;
-
-    x = nx;
-    y = ny;
-    z = nz;
+    x = axisValue(stripped, 'X', x, absolute);
+    y = axisValue(stripped, 'Y', y, absolute);
+    z = axisValue(stripped, 'Z', z, absolute);
+    feed = feedValue(stripped, feed);
 
     if (prev.x === x && prev.y === y && prev.z === z) continue;
 
-    const isCut = code === 1 && (z <= prev.z || z <= 0 || prev.z <= 0);
+    const isCut = code === 1 && (z <= 0 || prev.z <= 0);
     if (isCut) pushLayerIfNeeded(z);
 
     const move = {
@@ -148,8 +152,11 @@ function parseGcode(text) {
     if (isCut && currentLayer) currentLayer.moves.push(move);
   }
 
-  const bounds = computeBounds(motions);
-  return { motions, layers, bounds };
+  return {
+    motions,
+    layers,
+    bounds: computeBounds(motions),
+  };
 }
 
 function axisValue(line, axis, current, absolute) {
@@ -171,9 +178,12 @@ function computeBounds(motions) {
   const ys = pts.map((p) => p.y);
   const zs = pts.map((p) => p.z);
   return {
-    minX: Math.min(...xs), maxX: Math.max(...xs),
-    minY: Math.min(...ys), maxY: Math.max(...ys),
-    minZ: Math.min(...zs), maxZ: Math.max(...zs),
+    minX: Math.min(...xs),
+    maxX: Math.max(...xs),
+    minY: Math.min(...ys),
+    maxY: Math.max(...ys),
+    minZ: Math.min(...zs),
+    maxZ: Math.max(...zs),
   };
 }
 
@@ -248,21 +258,22 @@ function updateView() {
     }
   }
 
-  ui.layerValue.textContent = `${Math.min(state.currentLayer + 1, parsed.layers.length)} / ${parsed.layers.length || 0}`;
+  const layerCount = parsed.layers.length;
+  ui.layerValue.textContent = `${layerCount ? state.currentLayer + 1 : 0} / ${layerCount}`;
   const activeLayer = parsed.layers[state.currentLayer];
   const activeCount = activeLayer?.moves.length ?? 0;
-  ui.segmentValue.textContent = `${Math.min(state.currentSegment + 1, activeCount || 0)} / ${activeCount}`;
+  ui.segmentValue.textContent = `${activeCount ? state.currentSegment + 1 : 0} / ${activeCount}`;
 
-  ui.layerSlider.max = Math.max(parsed.layers.length - 1, 0);
-  ui.layerSlider.value = Math.min(state.currentLayer, parsed.layers.length - 1);
-  ui.layerSlider.disabled = parsed.layers.length === 0;
+  ui.layerSlider.max = Math.max(layerCount - 1, 0);
+  ui.layerSlider.value = Math.min(state.currentLayer, Math.max(layerCount - 1, 0));
+  ui.layerSlider.disabled = layerCount === 0;
 
   ui.segmentSlider.max = Math.max(activeCount - 1, 0);
   ui.segmentSlider.value = Math.min(state.currentSegment, Math.max(activeCount - 1, 0));
   ui.segmentSlider.disabled = activeCount === 0;
 
   ui.prevLayerBtn.disabled = state.currentLayer <= 0;
-  ui.nextLayerBtn.disabled = state.currentLayer >= parsed.layers.length - 1;
+  ui.nextLayerBtn.disabled = state.currentLayer >= layerCount - 1;
   ui.prevSegBtn.disabled = state.currentSegment <= 0;
   ui.nextSegBtn.disabled = state.currentSegment >= activeCount - 1;
 }
@@ -293,7 +304,7 @@ function populateStats(parsed) {
     return;
   }
   const b = parsed.bounds;
-  ui.statBounds.textContent = `X ${fmt(b.minX)}…${fmt(b.maxX)} | Y ${fmt(b.minY)}…${fmt(b.maxY)} | Z ${fmt(b.minZ)}…${fmt(b.maxZ)}`;
+  ui.statBounds.textContent = `X ${fmt(b.minX)}...${fmt(b.maxX)} | Y ${fmt(b.minY)}...${fmt(b.maxY)} | Z ${fmt(b.minZ)}...${fmt(b.maxZ)}`;
 }
 
 function fmt(value) {
@@ -378,17 +389,17 @@ G90
 G0 X0 Y0 Z5
 G1 Z-0.2 F120
 G1 X40 Y0 F300
-G1 X40 Y4
-G1 X0 Y4
-G1 X0 Y8
-G1 X40 Y8
+Y4
+X0
+Y8
+X40
 G0 Z5
 G0 X0 Y0
 G1 Z-0.4 F120
 G1 X40 Y0 F300
-G1 X40 Y4
-G1 X0 Y4
-G1 X0 Y8
-G1 X40 Y8
+Y4
+X0
+Y8
+X40
 `;
 loadText(demo, 'demo.gcode');
